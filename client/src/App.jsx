@@ -3,10 +3,12 @@ import { api, usePolling } from './api.js';
 import Summary from './components/Summary.jsx';
 import MasternodeList from './components/MasternodeList.jsx';
 import Distribution from './components/Distribution.jsx';
+import NodeInsights from './components/NodeInsights.jsx';
 import ErrorState from './components/ErrorState.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'nodes', label: 'Node stats' },
   { id: 'distribution', label: 'Distribution' },
 ];
 
@@ -70,6 +72,13 @@ export default function App() {
               <>
                 <Summary {...mnState} />
                 <MasternodeList {...mnState} />
+              </>
+            )}
+
+            {tab === 'nodes' && (
+              <>
+                <Summary {...mnState} />
+                <NodeInsights {...mnState} />
               </>
             )}
 
