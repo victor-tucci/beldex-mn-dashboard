@@ -40,12 +40,13 @@ async function get(path) {
 
 export const api = {
   masternodes: () => get('/api/masternodes'),
+  distribution: () => get('/api/distribution'),
 };
 
 // Small React hook for polling an async source on an interval.
 import { useEffect, useRef, useState, useCallback } from 'react';
 
-export function usePolling(fn, intervalMs = 15000, deps = []) {
+export function usePolling(fn, intervalMs = 15000, enabled = true) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -62,14 +63,14 @@ export function usePolling(fn, intervalMs = 15000, deps = []) {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, []);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     load();
     const id = setInterval(load, intervalMs);
     return () => clearInterval(id);
-  }, [load, intervalMs]);
+  }, [load, intervalMs, enabled]);
 
   return { data, error, loading, reload: load };
 }

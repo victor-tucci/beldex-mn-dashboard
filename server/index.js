@@ -37,6 +37,7 @@ app.get('/api/health', (_req, res) =>
 );
 
 app.get('/api/masternodes', handle(() => cached('mn', 15000, beldex.getMasternodes)));
+app.get('/api/distribution', handle(() => cached('dist', 60000, beldex.getDistribution)));
 
 app.listen(PORT, () => {
   console.log(`Beldex MN dashboard API listening on http://localhost:${PORT}`);

@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Card from './Card.jsx';
+import Pager from './Pager.jsx';
 import { fmtBdx, fmtNum, shortHash, timeAgo } from '../format.js';
+
+const PAGE_SIZE = 25;
 
 const STATUS_LABEL = { active: 'Active', decommissioned: 'Decommissioned', awaiting: 'Awaiting' };
 const STATUS_PILL = { active: 'pill--ok', decommissioned: 'pill--warn', awaiting: 'pill--dim' };
@@ -9,6 +12,7 @@ export default function MasternodeList({ data, error, loading }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [copied, setCopied] = useState(null);
+  const [page, setPage] = useState(1);
 
   const copyPubkey = async (pubkey) => {
     try {
@@ -44,6 +48,16 @@ export default function MasternodeList({ data, error, loading }) {
   }, [allNodes, query, statusFilter]);
 
   const activeCount = allNodes.filter((n) => n.active).length;
+
+  // Reset to the first page whenever the filtered result set changes.
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusFilter, nodes.length]);
+
+  const totalPages = Math.max(1, Math.ceil(nodes.length / PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  const start = (current - 1) * PAGE_SIZE;
+  const pageNodes = nodes.slice(start, start + PAGE_SIZE);
 
   return (
     <Card
@@ -95,7 +109,7 @@ export default function MasternodeList({ data, error, loading }) {
               </tr>
             </thead>
             <tbody>
-              {nodes.slice(0, 250).map((n) => (
+              {pageNodes.map((n) => (
                 <tr key={n.pubkey}>
                   <td
                     className="mono pubkey"
@@ -122,6 +136,15 @@ export default function MasternodeList({ data, error, loading }) {
               ))}
             </tbody>
           </table>
+
+          <Pager
+            page={current}
+            totalPages={totalPages}
+            onPage={setPage}
+            rangeStart={nodes.length ? start + 1 : 0}
+            rangeEnd={start + pageNodes.length}
+            total={nodes.length}
+          />
         </div>
       )}
     </Card>

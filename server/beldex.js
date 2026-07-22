@@ -3,6 +3,8 @@
 //
 // The daemon endpoint is configurable via BELDEX_DAEMON_RPC_URL (see .env.example).
 
+import { geolocate } from './geo.js';
+
 const DAEMON_RPC_URL = (process.env.BELDEX_DAEMON_RPC_URL || 'http://127.0.0.1:19091').replace(/\/$/, '');
 const TIMEOUT_MS = Number(process.env.REQUEST_TIMEOUT_MS || 60000);
 
@@ -107,6 +109,58 @@ function normaliseNode(n) {
 
 function maxStateHeight(nodes) {
   return nodes.reduce((m, n) => Math.max(m, n.state_height || 0), 0) || null;
+}
+
+// Geographic / network distribution of the master nodes, à la dashboard.oxen.io/2.
+// Geolocates each node's public IP and aggregates by country, ASN and map point.
+export async function getDistribution() {
+  const { nodes } = await getMasternodes();
+  const ips = nodes.map((n) => n.public_ip).filter(Boolean);
+  const geo = await geolocate(ips);
+
+  const byCountry = new Map(); // code -> { country, countryCode, count }
+  const byAsn = new Map(); // key -> { asn, name, count }
+  const points = new Map(); // "lat,lon" -> { lat, lon, count, country }
+  let geolocated = 0;
+
+  for (const n of nodes) {
+    const g = n.public_ip ? geo.get(n.public_ip) : null;
+    if (!g) continue;
+    geolocated++;
+
+    const cc = g.countryCode || 'XX';
+    const country = g.country || 'Unknown';
+    const c = byCountry.get(cc) || { country, countryCode: cc, count: 0 };
+    c.count++;
+    byCountry.set(cc, c);
+
+    const asnKey = g.as || g.asname || 'Unknown';
+    const name = g.asname || g.isp || g.as || 'Unknown';
+    const a = byAsn.get(asnKey) || { asn: g.as || null, name, count: 0 };
+    a.count++;
+    byAsn.set(asnKey, a);
+
+    if (typeof g.lat === 'number' && typeof g.lon === 'number') {
+      const key = `${g.lat.toFixed(1)},${g.lon.toFixed(1)}`;
+      const p =
+        points.get(key) ||
+        { lat: g.lat, lon: g.lon, count: 0, active: 0, decommissioned: 0, awaiting: 0, country };
+      p.count++;
+      p[n.status] = (p[n.status] || 0) + 1;
+      points.set(key, p);
+    }
+  }
+
+  const sortDesc = (arr) => arr.sort((x, y) => y.count - x.count);
+  return {
+    total: nodes.length,
+    geolocated,
+    unresolved: nodes.length - geolocated,
+    countries: byCountry.size,
+    byCountry: sortDesc([...byCountry.values()]),
+    byAsn: sortDesc([...byAsn.values()]),
+    points: [...points.values()],
+  };
 }
 
 function summarise(nodes) {
