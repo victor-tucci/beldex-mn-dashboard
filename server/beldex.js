@@ -174,4 +174,69 @@ function summarise(nodes) {
   return s;
 }
 
+// Daemon node/chain info (height, difficulty, database size, etc.).
+export function getInfo() {
+  return rpc('get_info');
+}
+
+// BDX market data (price, supply, market cap) from CoinGecko. Cached ~5 min
+// since these values move slowly and CoinGecko rate-limits.
+let marketCache = { at: 0, value: null };
+async function getMarket() {
+  if (marketCache.value && Date.now() - marketCache.at < 5 * 60 * 1000) return marketCache.value;
+  try {
+    const arr = await fetchJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=beldex');
+    const m = Array.isArray(arr) ? arr[0] : null;
+    const value = m
+      ? {
+          price: m.current_price ?? null,
+          change24h: m.price_change_percentage_24h ?? null,
+          marketCap: m.market_cap ?? null,
+          circulatingSupply: m.circulating_supply ?? null,
+          totalSupply: m.total_supply ?? null,
+        }
+      : null;
+    marketCache = { at: Date.now(), value };
+    return value;
+  } catch (err) {
+    console.error('market fetch failed:', err.message);
+    return marketCache.value; // fall back to last good value (may be null)
+  }
+}
+
+// Landing-page overview à la dashboard.oxen.io/1: market, chain and node stats,
+// plus the operators running the most master nodes.
+export async function getOverview() {
+  const mn = await getMasternodes();
+  const [info, market] = await Promise.all([getInfo().catch(() => null), getMarket().catch(() => null)]);
+
+  const opMap = new Map();
+  for (const n of mn.nodes) {
+    if (!n.operator_address) continue;
+    opMap.set(n.operator_address, (opMap.get(n.operator_address) || 0) + 1);
+  }
+  const operators = [...opMap.entries()]
+    .map(([address, count]) => ({ address, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const staked = mn.summary.staked;
+  const circulating = market?.circulatingSupply ?? null;
+
+  return {
+    price: market?.price ?? null,
+    change24h: market?.change24h ?? null,
+    marketCap: market?.marketCap ?? null,
+    circulatingSupply: circulating,
+    totalSupply: market?.totalSupply ?? null,
+    height: info?.height ?? mn.height,
+    dbSizeBytes: info?.database_size ?? null,
+    difficulty: info?.difficulty ?? null,
+    nodeCount: mn.summary.total,
+    activeCount: mn.summary.active,
+    staked,
+    lockedPct: circulating ? (staked / circulating) * 100 : null,
+    operators,
+  };
+}
+
 export const config = { DAEMON_RPC_URL, TIMEOUT_MS };

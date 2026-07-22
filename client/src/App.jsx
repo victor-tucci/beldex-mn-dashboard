@@ -1,21 +1,24 @@
 import { useState } from 'react';
 import { api, usePolling } from './api.js';
 import Summary from './components/Summary.jsx';
+import Overview from './components/Overview.jsx';
 import MasternodeList from './components/MasternodeList.jsx';
 import Distribution from './components/Distribution.jsx';
 import NodeInsights from './components/NodeInsights.jsx';
 import ErrorState from './components/ErrorState.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'network', label: 'Network' },
+  { id: 'overview', label: 'Masternodes' },
   { id: 'nodes', label: 'Node stats' },
   { id: 'distribution', label: 'Distribution' },
 ];
 
 export default function App() {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('network');
 
   const mn = usePolling(api.masternodes, 20000);
+  const overview = usePolling(api.overview, 30000, tab === 'network');
   const dist = usePolling(api.distribution, 30000, tab === 'distribution');
 
   const conn = mn.error ? 'down' : mn.data ? 'up' : 'idle';
@@ -24,6 +27,11 @@ export default function App() {
   // Keep showing the last good data even mid-error; a banner flags the failure.
   const mnState = { data: mn.data, loading: mn.loading, error: mn.data ? null : mn.error };
   const distState = { data: dist.data, loading: dist.loading, error: dist.data ? null : dist.error };
+  const overviewState = {
+    data: overview.data,
+    loading: overview.loading,
+    error: overview.data ? null : overview.error,
+  };
 
   return (
     <div className="app">
@@ -68,6 +76,13 @@ export default function App() {
               </div>
             )}
 
+            {tab === 'network' && (
+              <>
+                <Summary {...mnState} />
+                <Overview {...overviewState} />
+              </>
+            )}
+
             {tab === 'overview' && (
               <>
                 <Summary {...mnState} />
@@ -93,8 +108,8 @@ export default function App() {
       </main>
 
       <footer className="app__footer">
-        Master node data via the Beldex daemon RPC (<code>get_master_nodes</code>); IP geolocation via
-        <code>ip-api.com</code>.
+        Node &amp; chain data via the Beldex daemon RPC; IP geolocation via <code>ip-api.com</code>; market
+        data via <code>CoinGecko</code>.
       </footer>
     </div>
   );

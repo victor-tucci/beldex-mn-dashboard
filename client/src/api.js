@@ -39,6 +39,7 @@ async function get(path) {
 }
 
 export const api = {
+  overview: () => get('/api/overview'),
   masternodes: () => get('/api/masternodes'),
   distribution: () => get('/api/distribution'),
 };
